@@ -2,11 +2,48 @@
 
 kid's public API is frozen and the 80-bit ID layout is fixed.
 
+## v2.1.3 (2026-12-06)
+
+Minor bump to add tests to the kid CLI and put some edge-case protection in.
+
+### Fixed
+
+- `New`: edge-case protection, clamp a pre-1970 wall clock to the epoch in
+  `getTS`. Only reachable when the system clock is set before 1970 (e.g. a dead
+  RTC); such a reading made `UnixMilli` negative, wrapped through `uint64`,
+  and poisoned `lastTime`, stranding generation on the increment path with
+  out-of-range timestamps until the 64-bit counter wrapped (~4096 IDs later).
+  `New` now stays monotonic and self-heals once the clock is corrected;
+  `NewWithTime` already rejected such times.
+
+- `cmd/kid`: generate from a non-interactive but empty stdin (an empty pipe,
+  an empty redirected file, cron's `/dev/null`) instead of erroring under
+  `-c N` or silently producing nothing. The generate-vs-inspect decision now
+  depends on whether stdin carries data, not on whether it is a terminal;
+  piped data with `-c` greater than 1 still errors.
+
+### Tests
+
+- `cmd/kid`: add a stdin-mode regression test (`main_test.go`).
+- `TestEncodingMatchesStdlibBase32`: pin the text encoding against stdlib
+  `encoding/base32` over kid's alphabet, across all 80 bit positions.
+- `TestID_UnmarshalText`: the "too long" case now exercises a >16-char input.
+
+### Docs
+
+- `NewWithTime`: note that repeated calls with the same `t` share a sequence.
+- `Timestamp`: a single corrected forward clock jump also runs it ahead.
+- `FromBytes`: document the zero ID + `ErrInvalidID` result on a bad length.
+- `Sequence`, `cmd/kid` usage and `version()`, and the `getTS` sentinel
+  comment: wording corrections.
+
 ## v2.1.2 (2026-10-06)
 
 ### Changed
 
 - `cmd/kid`: usage and errors to stderr; `-c N` rejected while inspecting.
+- Removed the exported `ZeroID` var in favour of `Zero()` (commit fd59591);
+  use `Zero()` for the nil-sentinel ID.
 
 ### Fixed
 
