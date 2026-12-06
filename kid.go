@@ -42,7 +42,7 @@ const (
 	rawLen     = 10                                 // binary
 	encodedLen = 16                                 // base32
 	encoding   = "0123456789bcdefghjklmnpqrstvwxyz" // base32 encoding without: a,i,o,u
-	maxByte    = 0xFF                               // used as a sentinel value in charmap
+	maxByte    = 0xFF                               // used as a sentinel value in dec
 )
 
 var (
@@ -83,8 +83,9 @@ func New() ID {
 //
 // The sequence is derived from t's sub-millisecond component rather than via
 // [getTS], so its output isn't ordered relative to [New]'s, and ts+seq uniqueness
-// against New isn't guaranteed. Use it where you control generation for a key
-// space: tests, backfills, replays.
+// against New isn't guaranteed; repeated calls with the same t also share a
+// sequence and so differ only in their 20 random bits. Use it where you control
+// generation for a key space: tests, backfills, replays.
 func NewWithTime(t time.Time) (id ID, err error) {
 	milli := t.UnixMilli()
 	if milli < 0 || milli >= 1<<48 {
@@ -197,7 +198,8 @@ func encode(dst, id []byte) {
 	dst[0] = encoding[id[0]>>3]
 }
 
-// FromBytes copies b into an ID. Only a length check is performed.
+// FromBytes copies b into an ID. Only a length check is performed; if b is not
+// exactly rawLen bytes FromBytes returns the zero ID and ErrInvalidID.
 func FromBytes(b []byte) (ID, error) {
 	var id ID
 	if len(b) != rawLen {
@@ -361,9 +363,11 @@ func (id ID) Bytes() []byte {
 // Timestamp returns the timestamp component of id, milliseconds since the
 // Unix epoch.
 //
-// Under sustained generation above 4,096 IDs/ms, the timestamp can run ahead
-// of wall-clock time; treat it as creation order, not an exact instant (see
-// DESIGN.md). The 6-byte field overflows around the year 10889.
+// The timestamp can run ahead of wall-clock time: under sustained generation
+// above 4,096 IDs/ms, and also after a single forward clock jump that is later
+// corrected, since the monotonic sequence then advances until the clock catches
+// up. Treat it as creation order, not an exact instant (see DESIGN.md). The
+// 6-byte field overflows around the year 10889.
 func (id ID) Timestamp() int64 {
 	// First 8 bytes as one big-endian uint64, shifted to drop the sequence.
 	return int64(binary.BigEndian.Uint64(id[:]) >> 16)
@@ -381,8 +385,9 @@ func (id ID) Time() time.Time {
 //
 // sequence is contained within the high seqBits (12) bits of the 4-byte
 // field trailing timestamp. For IDs from New this is 0-3906 under normal
-// clock-derived generation; the increment path can reach 4095 under contention,
-// carrying overflow into the timestamp (see [getTS]).
+// clock-derived generation; the increment path can reach 4095 whenever IDs are
+// issued faster than the clock advances (same-millisecond bursts or goroutine
+// contention), carrying overflow into the timestamp (see [getTS]).
 func (id ID) Sequence() uint16 {
 	return uint16(binary.BigEndian.Uint32(id[6:10]) >> randBits)
 }
@@ -432,6 +437,15 @@ func getTS() (milli, seq uint64) {
 	// the ID format and NewWithTime both support (~year 10889).
 	t := timeNow()
 	m := t.UnixMilli()
+	// A pre-1970 wall clock makes m negative; uint64(m) would wrap to a huge
+	// value and poison lastTime via the CAS below, stranding the generator on
+	// the increment path with garbage timestamps. Clamp to the epoch: New stays
+	// monotonic and self-heals once the clock is corrected. NewWithTime rejects
+	// such times with ErrTimestampOutOfRange; New returns only an ID, so it
+	// clamps instead. The branch is predictable and never taken on a sane clock.
+	if m < 0 {
+		m = 0
+	}
 	// seq is 0-3906 clock-derived; the increment path can return up to 4095
 	s := (int64(t.Nanosecond()) % nanoPerMilli) >> 8
 	milli, seq = uint64(m), uint64(s)
