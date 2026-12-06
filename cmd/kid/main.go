@@ -28,7 +28,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "  kid -%s N\t\t\t%s default: %s\n", fcount.Name, fcount.Usage, fcount.DefValue)
 		fmt.Fprintf(os.Stderr, "  echo 06bpk9h5kd17xd7z | kid\t\tDecode IDs from stdin\n")
 		fmt.Fprintf(os.Stderr, "  kid -version\t\t\tPrint version and exit\n\n")
-		fmt.Fprintf(os.Stderr, "With no parameters and no piped input, kid generates %s random ID encoded as Base32.\n", fcount.DefValue)
+		fmt.Fprintf(os.Stderr, "With no parameters and no data on stdin, kid generates %s random ID encoded as Base32.\n", fcount.DefValue)
 		fmt.Fprintf(os.Stderr, "Generate and inspect 4 random IDs using Linux/Unix command substitution:\n")
 		fmt.Fprintf(os.Stderr, "  kid `kid -c 4`\n")
 	}
@@ -40,36 +40,44 @@ func main() {
 		return
 	}
 
-	if count > 1 && (len(args) > 0 || !isTerminal(os.Stdin)) {
-		fmt.Fprintf(os.Stderr, "kid: Error, cannot generate ID(s) and inspect at the same time.\n")
-		flag.Usage()
-		os.Exit(1)
-	}
-
 	if count < 1 {
 		fmt.Fprintf(os.Stderr, "kid: Error, -c must be at least 1, got %d.\n", count)
 		os.Exit(1)
 	}
 
-	if len(args) > 0 {
-		os.Exit(decodeIDs(args))
+	// Decide between generating and inspecting by whether there is input to
+	// inspect, not by whether stdin is a terminal: positional args first, then
+	// piped or redirected stdin. A terminal, /dev/null, or an empty stream
+	// carries no data, so kid generates - which keeps `kid -c N` working in
+	// scripts and cron where stdin is non-interactive but empty.
+	var vals []string
+	switch {
+	case len(args) > 0:
+		vals = args
+	case !isTerminal(os.Stdin):
+		data, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "kid: reading stdin: %v\n", err)
+			os.Exit(1)
+		}
+		vals = strings.Fields(string(data))
 	}
 
-	if isTerminal(os.Stdin) {
-		// no piped input: generate one or -c N ids
+	if count > 1 && len(vals) > 0 {
+		fmt.Fprintf(os.Stderr, "kid: Error, cannot generate ID(s) and inspect at the same time.\n")
+		flag.Usage()
+		os.Exit(1)
+	}
+
+	if len(vals) == 0 {
+		// no input to inspect: generate one or -c N ids
 		for c := 1; c <= count; c++ {
 			fmt.Fprintf(os.Stdout, "%s\n", kid.New())
 		}
 		return
 	}
 
-	// piped input: decode every whitespace-separated kid value
-	data, err := io.ReadAll(os.Stdin)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "kid: reading stdin: %v\n", err)
-		os.Exit(1)
-	}
-	os.Exit(decodeIDs(strings.Fields(string(data))))
+	os.Exit(decodeIDs(vals))
 }
 
 // decodeIDs decodes and prints each value, returning 1 if any fails, so
@@ -109,8 +117,9 @@ func asHex(b []byte) string {
 	return strings.Join(s, ", ")
 }
 
-// version reports the module version from the build info: strings returned
-// will vary based on the release or dirty state.
+// version reports the module version from the build info: the module's
+// release tag for an installed build, or "(devel)" for a local build. It
+// does not consult VCS dirty state.
 func version() string {
 	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" {
 		return bi.Main.Version
