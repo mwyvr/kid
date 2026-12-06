@@ -172,8 +172,8 @@ func TestNewWithTimeOutOfRange(t *testing.T) {
 }
 
 func TestNewUnique(t *testing.T) {
-	// Generate N ids, see if all unique
-	// Parallel generation test is in ./eval/uniqcheck/main.go
+	// Generate N ids, see if all unique. The parallel variant is
+	// TestNewUniqueParallel below; ./eval/uniqcheck is the larger standalone tool.
 	count := 100000
 	ids := make([]ID, count)
 	seen := make(map[ID]struct{}, count)
@@ -268,7 +268,6 @@ func TestIDComponents(t *testing.T) {
 	}
 }
 
-// ensure sequencing produces unique ts+seq combos
 // TestNewRandomVaries confirms the random component is actually drawing
 // entropy, not just that ts+seq never collides (TestNewUnique/TestSequence
 // cover that separately, and would pass even if Random() were stuck).
@@ -426,7 +425,7 @@ func TestID_UnmarshalText(t *testing.T) {
 			"valid_max", "zzzzzzzzzzzzzzzz", ID{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, false,
 		},
 		{"invalid chars", "000000000000000u", Zero(), true},
-		{"invalid length too long", "12345678901", Zero(), true},
+		{"invalid length too long", "06bqer9xnm79tfnlb", Zero(), true},
 		{"invalid length too short", "dfb7emm", Zero(), true},
 		{ // 06bprg666xzm7hpg ts:1741277677111 seq:2036 rnd:246479 2025-03-06 16:14:37.111 +0000 UTC ID{  0x1, 0x95, 0x6c, 0x3c, 0xc6, 0x37, 0x7f, 0x43, 0xc2, 0xcf }
 			"valid id", "06bprg666xzm7hpg", ID{0x1, 0x95, 0x6c, 0x3c, 0xc6, 0x37, 0x7f, 0x43, 0xc2, 0xcf}, false},
