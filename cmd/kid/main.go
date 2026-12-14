@@ -118,8 +118,10 @@ func asHex(b []byte) string {
 }
 
 // version reports the module version from the build info: the module's
-// release tag for an installed build, or "(devel)" for a local build. It
-// does not consult VCS dirty state.
+// release tag for an installed build, a pseudo-version for a local build
+// from a VCS checkout (with "+dirty" appended while the tree has
+// uncommitted changes), or "(devel)" for a local build without VCS info.
+// "(unknown)" is the fallback when build info is unavailable.
 func version() string {
 	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" {
 		return bi.Main.Version
