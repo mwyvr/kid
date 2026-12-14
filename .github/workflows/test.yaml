@@ -19,7 +19,7 @@ jobs:
         go-version: ${{ matrix.go-version }}
     - run: go vet ./...
     # Space-separated flag form: PowerShell splits -coverprofile=value on '='
-    - run: go test -race -count=1 -v -coverprofile coverage.out .
+    - run: go test -race -count=1 -v -coverprofile coverage.out ./...
     - uses: codecov/codecov-action@v5
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
