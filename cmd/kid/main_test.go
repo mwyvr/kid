@@ -67,6 +67,23 @@ func TestGenerateOnEmptyStdin(t *testing.T) {
 	}
 }
 
+// TestGenerateOnDevNull covers cron-style stdin: per os/exec, a nil Stdin
+// gives the process the null device, a character stream carrying no data
+// that must not block generation.
+func TestGenerateOnDevNull(t *testing.T) {
+	bin := buildKid(t)
+	cmd := exec.Command(bin, "-c", "3")
+	cmd.Stdin = nil // os/exec: the process reads from os.DevNull
+	var stdout strings.Builder
+	cmd.Stdout = &stdout
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if got := len(strings.Fields(stdout.String())); got != 3 {
+		t.Errorf("generated %d IDs, want 3 (out=%q)", got, stdout.String())
+	}
+}
+
 // TestDecode covers inspecting IDs from args and from piped data.
 func TestDecode(t *testing.T) {
 	bin := buildKid(t)
