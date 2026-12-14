@@ -3,6 +3,7 @@ package kid
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -336,7 +337,7 @@ func TestIDTime(t *testing.T) {
 		id   ID
 		want time.Time
 	}{
-		// epoc
+		// epoch
 		{"zero", Zero(), time.Unix(0, 0).UTC()},
 		{
 			"non-zero ts, max seq+random noise",
@@ -1019,6 +1020,33 @@ func TestGetTSPastUnixNanoRange(t *testing.T) {
 	}
 }
 
+// TestGetTSPreEpochClock verifies the pre-1970 clamp: a negative UnixMilli
+// reading must not poison lastTime, generation must stay monotonic, and it
+// must resume at real time once the clock is corrected. Does not run in
+// parallel: it stubs the package-level clock (see resetClock).
+func TestGetTSPreEpochClock(t *testing.T) {
+	resetClock(t)
+	lastTime.Store(0)
+
+	past := time.Date(1960, 1, 1, 0, 0, 0, 500_000, time.UTC)
+	timeNow = func() time.Time { return past }
+	a := New()
+	if a.Timestamp() != 0 {
+		t.Errorf("pre-epoch ID timestamp = %d, want 0", a.Timestamp())
+	}
+	b := New()
+	if b.Compare(a) <= 0 {
+		t.Errorf("pre-epoch ID does not sort after predecessor")
+	}
+
+	now := time.Date(2026, 12, 7, 0, 0, 0, 123_456_000, time.UTC)
+	timeNow = func() time.Time { return now }
+	c := New()
+	if c.Timestamp() != now.UnixMilli() {
+		t.Errorf("did not self-heal: timestamp = %d, want %d", c.Timestamp(), now.UnixMilli())
+	}
+}
+
 // TestEncodingPreservesOrder verifies the documented k-order property of the
 // encoded form: lexicographic order of encoded strings must match byte order
 // of the raw IDs (the alphabet is in ascending ASCII order).
@@ -1046,6 +1074,44 @@ func TestEncodingNoDuplicates(t *testing.T) {
 		}
 		seen[encoding[i]] = true
 	}
+}
+
+// TestEncodingMatchesStdlibBase32 pins the hand-unrolled encode and decode
+// against the stdlib: base32 over kid's own alphabet with padding removed
+// must agree with ID.String() and ID.UnmarshalText at every one of the 80
+// bit positions in both polarities, and for a fully populated vector, so a
+// transcription slip in any of encode's 16 lines fails here.
+func TestEncodingMatchesStdlibBase32(t *testing.T) {
+	std := base32.NewEncoding(encoding).WithPadding(base32.NoPadding)
+	check := func(id ID) {
+		t.Helper()
+		want := std.EncodeToString(id[:])
+		if got := id.String(); got != want {
+			t.Errorf("String() = %s, want %s", got, want)
+		}
+		var back ID
+		if err := back.UnmarshalText([]byte(want)); err != nil {
+			t.Errorf("UnmarshalText(%s): %v", want, err)
+			return
+		}
+		if back != id {
+			t.Errorf("UnmarshalText(%s) = %v, want %v", want, back, id)
+		}
+	}
+	// Every bit, in both polarities: set against an otherwise zero ID,
+	// cleared against an otherwise all-ones ID.
+	for bit := range 80 {
+		var set ID
+		set[bit/8] = 1 << (bit % 8)
+		check(set)
+
+		cleared := ID{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+		cleared[bit/8] &^= 1 << (bit % 8)
+		check(cleared)
+	}
+	// A fully populated vector.
+	id := ID{0x01, 0x95, 0x76, 0xe1, 0x3d, 0xad, 0x0e, 0x9d, 0x3a, 0xb3}
+	check(id)
 }
 
 // TestNewUniqueParallel exercises the lock-free getTS path under concurrent
