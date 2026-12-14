@@ -2,6 +2,26 @@
 
 kid's public API is frozen and the 80-bit ID layout is fixed.
 
+## v2.1.4 (2026-12-13)
+
+Tests and CI only; no library or CLI change.
+
+### Fixed
+
+- CI: test job ran root package only (`.`); now `./...`, so `cmd/kid` tests run.
+- `cmd/kid` test: build the probe binary with a `.exe` suffix on Windows.
+
+### Tests
+
+- `TestEncodingMatchesStdlibBase32`: added (v2.1.3 referenced it uncommitted).
+- `TestGetTSPreEpochClock`: pin the pre-1970 clamp.
+- `cmd/kid`: `TestGenerateOnDevNull` covers the `/dev/null` stdin path.
+
+### Docs
+
+- `version()`: note pseudo-version and `+dirty`.
+- `kid_test.go`: `// epoc` → `// epoch`.
+
 ## v2.1.3 (2026-12-06)
 
 Minor bump to add tests to the kid CLI and put some edge-case protection in.
