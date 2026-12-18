@@ -4,5 +4,5 @@ module github.com/mwyvr/kid/v2
 
 // The 1.24 floor is deliberate: kid_test.go's own benchmarks use
 // testing.B.Loop. (eval/bench is a separate module with its own floor
-// and intentionally doesn't use B.Loop — see its go.mod.)
+// and, being all RunParallel benchmarks, uses pb.Next() instead.)
 go 1.24
