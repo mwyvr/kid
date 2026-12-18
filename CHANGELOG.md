@@ -2,6 +2,20 @@
 
 kid's public API is frozen and the 80-bit ID layout is fixed.
 
+## Unreleased
+
+Docs and tests only; no library or CLI change.
+
+### Tests
+
+- `interfaces_test.go`: compile-time assertions for the interfaces the package
+  doc claims `ID` implements.
+
+### Docs
+
+- `go.mod`: fix a dangling cross-reference — `eval/bench`'s benchmarks are all
+  `RunParallel`/`pb.Next`, and its `go.mod` never mentions `B.Loop`.
+
 ## v2.1.4 (2026-12-13)
 
 Tests and CI only; no library or CLI change.
