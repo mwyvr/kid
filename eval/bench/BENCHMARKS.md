@@ -15,7 +15,7 @@ amd64:
 ❯ go1.27.1 test -cpu 1,2,4,8,16,32 -test.benchmem -bench .
 goos: linux
 goarch: amd64
-pkg: github.com/mwyvr/kid/v2/eval/bench
+pkg: github.com/mwyvr/kid/eval/bench
 cpu: Intel(R) Core(TM) i9-14900K
 BenchmarkKid                    39246956                30.24 ns/op            0 B/op          0 allocs/op
 BenchmarkKid-2                  40488458                28.21 ns/op            0 B/op          0 allocs/op
@@ -79,7 +79,7 @@ arm64, on mains power, performance set to "Hi Power":
 ❯ go1.27.1 test -cpu 1,2,4,8,16 -test.benchmem -bench .
 goos: darwin
 goarch: arm64
-pkg: github.com/mwyvr/kid/v2/eval/bench
+pkg: github.com/mwyvr/kid/eval/bench
 cpu: Apple M4 Max
 BenchmarkKid                    37839336                31.70 ns/op            0 B/op          0 allocs/op
 BenchmarkKid-2                  38356630                32.38 ns/op            0 B/op          0 allocs/op
