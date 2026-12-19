@@ -10,11 +10,17 @@ Docs and tests only; no library or CLI change.
 
 - `interfaces_test.go`: compile-time assertions for the interfaces the package
   doc claims `ID` implements.
+- `TestSequence`: the "sequence not unique" message reported `lastTS` where the
+  failing comparison used `lastSeq`; now reports `lastSeq`.
+- `FuzzFromBytes`: assert a zero `ID` on error, matching `FuzzParse` and
+  `FuzzUnmarshalJSON`.
 
 ### Docs
 
 - `go.mod`: fix a dangling cross-reference — `eval/bench`'s benchmarks are all
   `RunParallel`/`pb.Next`, and its `go.mod` never mentions `B.Loop`.
+- `Scan`: the doc comment claimed the binary form can only be read through
+  `Scan`; `FromBytes` and `UnmarshalBinary` also read it.
 
 ## v2.1.4 (2026-12-13)
 
