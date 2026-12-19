@@ -302,8 +302,8 @@ func (id ID) ValueBinary() (driver.Value, error) {
 // Scan implements sql.Scanner, accepting the encoded form as a string or
 // []byte, the 10-byte binary form as a []byte, or nil, which yields the zero
 // value. On any other input, id is reset to the zero value and an error is
-// returned. The binary form can only be read through Scan; use ValueBinary to
-// write it.
+// returned. Use ValueBinary to write the binary form (FromBytes and
+// UnmarshalBinary also read it).
 func (id *ID) Scan(value any) error {
 	switch val := value.(type) {
 	case string:
