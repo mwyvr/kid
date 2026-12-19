@@ -324,7 +324,7 @@ func TestSequence(t *testing.T) {
 			continue
 		}
 		if id.Timestamp() == lastTS && id.Sequence() <= lastSeq {
-			t.Errorf("sequence not unique for next ID ts: %d seq: %d last: %d", id.Timestamp(), id.Sequence(), lastTS)
+			t.Errorf("sequence not unique for next ID ts: %d seq: %d last: %d", id.Timestamp(), id.Sequence(), lastSeq)
 		} else {
 			lastSeq = id.Sequence()
 		}

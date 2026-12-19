@@ -78,6 +78,9 @@ func FuzzFromBytes(f *testing.F) {
 	f.Fuzz(func(t *testing.T, b []byte) {
 		id, err := FromBytes(b)
 		if err != nil {
+			if id != Zero() {
+				t.Fatalf("FromBytes(%v) errored but returned non-Zero ID %v", b, id)
+			}
 			if len(b) == rawLen {
 				t.Fatalf("FromBytes rejected valid %d-byte input", rawLen)
 			}
