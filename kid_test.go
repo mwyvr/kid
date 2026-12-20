@@ -272,11 +272,9 @@ func TestIDComponents(t *testing.T) {
 // TestNewRandomVaries confirms the random component is actually drawing
 // entropy, not just that ts+seq never collides (TestNewUnique/TestSequence
 // cover that separately, and would pass even if Random() were stuck).
-// Requires full uniqueness across n draws, not merely >1 distinct value, so
-// a degraded RNG (e.g. stuck alternating between two values) actually
-// fails this; at n=20 over a 20-bit space the false-failure rate from a
-// genuinely working RNG is ~0.018% (birthday bound), negligible for a test
-// that runs on every CI invocation.
+// Require at least 15 distinct values, not full uniqueness: a working
+// 20-bit RNG yields fewer than 15 distinct values across 20 draws with
+// probability ~4.7e-27, while a stuck or alternating source still fails.
 func TestNewRandomVaries(t *testing.T) {
 	const n = 20
 	seen := make(map[uint32]struct{}, n)
