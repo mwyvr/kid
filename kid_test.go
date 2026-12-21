@@ -272,16 +272,17 @@ func TestIDComponents(t *testing.T) {
 // TestNewRandomVaries confirms the random component is actually drawing
 // entropy, not just that ts+seq never collides (TestNewUnique/TestSequence
 // cover that separately, and would pass even if Random() were stuck).
-// Require at least 15 distinct values, not full uniqueness: a working
-// 20-bit RNG yields fewer than 15 distinct values across 20 draws with
-// probability ~4.7e-27, while a stuck or alternating source still fails.
+// A working 20-bit RNG still collides on ~0.018% of n=20 draws (birthday
+// bound), so requiring full uniqueness flakes CI; instead require more than
+// half the draws distinct, which still fails a degraded or stuck RNG (which
+// collapses to a handful) while tolerating the rare expected collision.
 func TestNewRandomVaries(t *testing.T) {
 	const n = 20
 	seen := make(map[uint32]struct{}, n)
 	for range n {
 		seen[New().Random()] = struct{}{}
 	}
-	if len(seen) != n {
+	if len(seen) <= n/2 {
 		t.Errorf("Random() produced only %d distinct values across %d calls to New()", len(seen), n)
 	}
 }
@@ -300,7 +301,7 @@ func TestNewWithTimeRandomVaries(t *testing.T) {
 		}
 		seen[id.Random()] = struct{}{}
 	}
-	if len(seen) != n {
+	if len(seen) <= n/2 {
 		t.Errorf("Random() produced only %d distinct values across %d calls to NewWithTime", len(seen), n)
 	}
 }
