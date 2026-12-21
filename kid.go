@@ -73,7 +73,7 @@ func init() {
 // sequence and 20 bits of randomness from math/rand/v2. See DESIGN.md.
 //
 // New is goroutine-safe. Every call returns an ID whose timestamp + sequence,
-// produced by [getTS], is strictly greater than any previously issued one.
+// produced lock-free, is strictly greater than any previously issued one.
 func New() ID {
 	t, s := getTS()
 	return buildID(t, s)
@@ -82,7 +82,7 @@ func New() ID {
 // NewWithTime generates a new ID with the given timestamp.
 //
 // The sequence is derived from t's sub-millisecond component rather than via
-// [getTS], so its output isn't ordered relative to [New]'s, and ts+seq uniqueness
+// the shared counter, so its output isn't ordered relative to [New]'s, and ts+seq uniqueness
 // against New isn't guaranteed; repeated calls with the same t also share a
 // sequence and so differ only in their 20 random bits. Use it where you control
 // generation for a key space: tests, backfills, replays.
@@ -100,7 +100,7 @@ func NewWithTime(t time.Time) (id ID, err error) {
 
 // Zero returns the zero ID value: {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
 //
-// The zero ID value is both the nil sentinel (see [IsZero]) and a valid, decodable ID.
+// The zero ID value is both the nil sentinel (see [ID.IsZero]) and a valid, decodable ID.
 func Zero() ID {
 	return ID{}
 }
@@ -144,7 +144,7 @@ func (id ID) IsZero() bool {
 	return id == ID{}
 }
 
-// IsNil reports whether id is the zero value and is an alias for [IsZero].
+// IsNil reports whether id is the zero value and is an alias for [ID.IsZero].
 //
 // IsNil is kept for readers familiar with the "nil sentinel" terminology common
 // to other ID libraries (e.g. uuid.Nil).
@@ -384,7 +384,7 @@ func (id ID) Timestamp() int64 {
 // Time returns the timestamp component of id as time.Time, with millisecond
 // resolution and location UTC.
 //
-// See [Timestamp] for generation limitations.
+// See [ID.Timestamp] for generation limitations.
 func (id ID) Time() time.Time {
 	return time.UnixMilli(id.Timestamp()).UTC()
 }
@@ -395,7 +395,7 @@ func (id ID) Time() time.Time {
 // field trailing timestamp. For IDs from New this is 0-3906 under normal
 // clock-derived generation; the increment path can reach 4095 whenever IDs are
 // issued faster than the clock advances (same-millisecond bursts or goroutine
-// contention), carrying overflow into the timestamp (see [getTS]).
+// contention), carrying overflow into the timestamp (see [ID.Timestamp]).
 func (id ID) Sequence() uint16 {
 	return uint16(binary.BigEndian.Uint32(id[6:10]) >> randBits)
 }
