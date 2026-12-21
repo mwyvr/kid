@@ -784,6 +784,27 @@ func TestIDDriverScanBinary(t *testing.T) {
 	}
 }
 
+// TestIDDriverScanNilBytes covers SQL NULL arriving as a typed-nil []byte,
+// which database/sql hands to Scan unchanged, alongside untyped nil.
+func TestIDDriverScanNilBytes(t *testing.T) {
+	valid := ID{0x1, 0x95, 0x6c, 0x3c, 0xc6, 0x37, 0x7f, 0x43, 0xc2, 0xcf}
+	for name, v := range map[string]any{"[]byte(nil)": []byte(nil), "nil": nil} {
+		id := valid
+		if err := id.Scan(v); err != nil || id != Zero() {
+			t.Errorf("Scan(%s) = %v, %v; want Zero(), nil", name, id, err)
+		}
+	}
+	// an empty but non-nil slice is not NULL and stays an error
+	id := valid
+	if err := id.Scan([]byte{}); err != ErrInvalidID || id != Zero() {
+		t.Errorf("Scan([]byte{}) = %v, %v; want Zero(), %v", id, err, ErrInvalidID)
+	}
+	// a valid value still round-trips
+	if err := id.Scan(valid.Bytes()); err != nil || id != valid {
+		t.Errorf("Scan(valid) = %v, %v; want %v, nil", id, err, valid)
+	}
+}
+
 func TestIDUnmarshalJSON_RejectsNonString(t *testing.T) {
 	// A bare JSON number of length encodedLen+2 is composed entirely of
 	// valid alphabet characters once the delimiters are stripped; without
