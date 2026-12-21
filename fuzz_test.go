@@ -2,6 +2,7 @@ package kid
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
 
@@ -39,34 +40,43 @@ func FuzzUnmarshalJSON(f *testing.F) {
 	f.Add([]byte(`"0000000000000000"`))
 	f.Add([]byte(`'06bqer9xnm79tfnl'`))
 	f.Fuzz(func(t *testing.T, b []byte) {
-		var id ID
-		if err := id.UnmarshalJSON(b); err != nil {
+		// pre-filled, so a missing reset to Zero() on null or error shows up
+		id := ID{0xde, 0xca, 0xfb, 0xad, 0xde, 0xca, 0xfb, 0xad, 0xde, 0xca}
+		err := id.UnmarshalJSON(b)
+		if accept := string(b) == "null" || isQuotedEncoding(b); (err == nil) != accept {
+			t.Fatalf("UnmarshalJSON(%q) err = %v, want accepted = %v", b, err, accept)
+		}
+		if err != nil || string(b) == "null" {
 			if id != Zero() {
-				t.Fatalf("UnmarshalJSON(%q) errored but left non-Zero ID %v", b, id)
+				t.Fatalf("UnmarshalJSON(%q) left %v, want Zero()", b, id)
 			}
 			return
 		}
-		if string(b) == "null" {
-			if id != Zero() {
-				t.Fatalf("UnmarshalJSON(null) = %v, want Zero()", id)
-			}
-			if got, err := id.MarshalJSON(); err != nil || string(got) != "null" {
-				t.Fatalf("roundtrip mismatch: null -> %v -> %q (%v), want null", id, got, err)
-			}
-			return
-		}
-		if len(b) != encodedLen+2 || b[0] != '"' || b[len(b)-1] != '"' {
-			t.Fatalf("UnmarshalJSON accepted non-string JSON: %q", b)
-		}
-		// the Zero ID marshals to null (asymmetric by design); skip roundtrip
+		// an accepted string round-trips, except that the Zero ID marshals to
+		// null (asymmetric by design)
+		want := b
 		if id == Zero() {
-			return
+			want = []byte("null")
 		}
 		got, err := id.MarshalJSON()
-		if err != nil || !bytes.Equal(got, b) {
-			t.Fatalf("roundtrip mismatch: %q -> %v -> %q (%v)", b, id, got, err)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("roundtrip mismatch: %q -> %v -> %q (%v), want %q", b, id, got, err, want)
 		}
 	})
+}
+
+// isQuotedEncoding reports whether b is a quoted 16-character string over
+// the encoding alphabet, checked independently of the decode table.
+func isQuotedEncoding(b []byte) bool {
+	if len(b) != encodedLen+2 || b[0] != '"' || b[len(b)-1] != '"' {
+		return false
+	}
+	for _, c := range b[1 : len(b)-1] {
+		if strings.IndexByte(encoding, c) < 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // FuzzFromBytes verifies binary roundtrips: FromBytes accepts exactly rawLen
