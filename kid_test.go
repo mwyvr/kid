@@ -254,7 +254,7 @@ func TestInvalid(t *testing.T) {
 				t.Errorf("invalid encoded %v, Parse() should be err", v.encoded)
 			}
 			if id != Zero() {
-				t.Errorf("invalid encoded %v returned %v, Parse() should return Zero()", v.encoded, v.id[:])
+				t.Errorf("invalid encoded %v returned %v, Parse() should return Zero()", v.encoded, id)
 			}
 		})
 	}
@@ -423,9 +423,9 @@ func TestParseInvalid(t *testing.T) {
 	if err != ErrInvalidID {
 		t.Errorf("Parse(invalid length) err=%v, want %v", err, ErrInvalidID)
 	}
-	id, err := Parse("062ez870acdtzd2y3qajilou") // i, o, u never in our IDs
+	id, err := Parse("062ez870acdtziou") // a, i, o, u are not in the alphabet
 	if err != ErrInvalidID {
-		t.Errorf("Parse(062ez870acdtzd2y3qajilou - invalid chars) err=%v, want %v", err, ErrInvalidID)
+		t.Errorf("Parse(062ez870acdtziou - invalid chars) err=%v, want %v", err, ErrInvalidID)
 	}
 	if id != Zero() {
 		t.Errorf("Parse() = %v, want %v", id, Zero())
@@ -702,7 +702,7 @@ func TestIDUnmarshalJSON_Error(t *testing.T) {
 		t.Errorf("json.Unmarshal() err=%v, want %v", err, ErrInvalidID)
 	}
 	// no 'a' in character set
-	err = json.Unmarshal([]byte(`{"ID":"0000000000000a"}`), &v)
+	err = json.Unmarshal([]byte(`{"ID":"000000000000000a"}`), &v)
 	if err != ErrInvalidID {
 		t.Errorf("json.Unmarshal() err=%v, want %v", err, ErrInvalidID)
 	}
