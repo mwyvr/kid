@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // validID is a known-good encoded kid.ID (see kid_test.go test vectors).
@@ -112,19 +115,64 @@ func TestDecode(t *testing.T) {
 func TestConflictAndCount(t *testing.T) {
 	bin := buildKid(t)
 
-	// generate + inspect at once is an error, via args or via piped data.
-	_, errOut, code := run(t, bin, "", "-c", "2", validID)
-	if code != 1 || !strings.Contains(errOut, "cannot generate") {
-		t.Errorf("-c with arg: exit %d, stderr=%q", code, errOut)
+	// -c with positional args is an error for any count, 1 included.
+	for _, n := range []string{"1", "2"} {
+		_, errOut, code := run(t, bin, "", "-c", n, validID)
+		if code != 1 || !strings.Contains(errOut, "cannot generate") {
+			t.Errorf("-c %s with arg: exit %d, stderr=%q", n, code, errOut)
+		}
 	}
-	_, errOut, code = run(t, bin, validID+"\n", "-c", "2")
-	if code != 1 || !strings.Contains(errOut, "cannot generate") {
-		t.Errorf("-c with piped data: exit %d, stderr=%q", code, errOut)
+	// -c generates and never reads stdin, so piped data is ignored.
+	out, errOut, code := run(t, bin, validID+"\n", "-c", "2")
+	if code != 0 || len(strings.Fields(out)) != 2 || strings.Contains(out, validID) {
+		t.Errorf("-c 2 with piped data: exit %d, out=%q, stderr=%q; want 2 new IDs", code, out, errOut)
 	}
 
 	// -c below 1 is rejected regardless of stdin.
 	_, errOut, code = run(t, bin, "", "-c", "0")
 	if code != 1 || !strings.Contains(errOut, "at least 1") {
 		t.Errorf("-c 0: exit %d, stderr=%q", code, errOut)
+	}
+}
+
+// TestCountIgnoresHeldOpenStdin covers stdin a parent holds open and never
+// writes (a CI runner or supervisor that leaves its pipe attached): -c must
+// generate without reading stdin, so it returns promptly instead of blocking.
+func TestCountIgnoresHeldOpenStdin(t *testing.T) {
+	bin := buildKid(t)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close() // held open, never written, until the test returns
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "-c", "2")
+	cmd.Stdin = r
+	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		t.Fatalf("kid -c 2 blocked on a held-open stdin (killed after 5s)")
+	}
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if got := len(strings.Fields(string(out))); got != 2 {
+		t.Errorf("generated %d IDs, want 2 (out=%q)", got, out)
+	}
+}
+
+// TestRoundTrip covers `kid -c N | kid`: generated IDs piped into bare kid
+// are decoded, not regenerated.
+func TestRoundTrip(t *testing.T) {
+	bin := buildKid(t)
+	gen, _, code := run(t, bin, "", "-c", "3")
+	if code != 0 {
+		t.Fatalf("generate: exit %d", code)
+	}
+	out, _, code := run(t, bin, gen)
+	if code != 0 || strings.Count(out, "ts:") != 3 {
+		t.Errorf("decode generated: exit %d, out=%q", code, out)
 	}
 }

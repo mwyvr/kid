@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"flag"
 	"fmt"
 	"io"
@@ -28,7 +29,8 @@ func main() {
 		fmt.Fprintf(os.Stderr, "  kid -%s N\t\t\t%s default: %s\n", fcount.Name, fcount.Usage, fcount.DefValue)
 		fmt.Fprintf(os.Stderr, "  echo 06bpk9h5kd17xd7z | kid\t\tDecode IDs from stdin\n")
 		fmt.Fprintf(os.Stderr, "  kid -version\t\t\tPrint version and exit\n\n")
-		fmt.Fprintf(os.Stderr, "With no parameters and no data on stdin, kid generates %s random ID encoded as Base32.\n", fcount.DefValue)
+		fmt.Fprintf(os.Stderr, "With no ID arguments and nothing to decode on stdin, kid generates %s random ID encoded as Base32.\n", fcount.DefValue)
+		fmt.Fprintf(os.Stderr, "-c always generates and never reads stdin; use it in scripts, cron and CI.\n")
 		fmt.Fprintf(os.Stderr, "Generate and inspect 4 random IDs using Linux/Unix command substitution:\n")
 		fmt.Fprintf(os.Stderr, "  kid `kid -c 4`\n")
 	}
@@ -45,39 +47,50 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Decide between generating and inspecting by whether there is input to
-	// inspect, not by whether stdin is a terminal: positional args first, then
-	// piped or redirected stdin. A terminal, /dev/null, or an empty stream
-	// carries no data, so kid generates - which keeps `kid -c N` working in
-	// scripts and cron where stdin is non-interactive but empty.
-	var vals []string
-	switch {
-	case len(args) > 0:
-		vals = args
-	case !isTerminal(os.Stdin):
-		data, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "kid: reading stdin: %v\n", err)
-			os.Exit(1)
-		}
-		vals = strings.Fields(string(data))
-	}
+	countSet := false
+	flag.Visit(func(f *flag.Flag) { countSet = countSet || f.Name == "c" })
 
-	if count > 1 && len(vals) > 0 {
+	// Positional args always decode and -c always generates; neither reads
+	// stdin, so `kid -c N` never blocks on a held-open stdin in scripts, cron
+	// or CI. Only bare `kid` consults a non-terminal stdin.
+	switch {
+	case countSet && len(args) > 0:
 		fmt.Fprintf(os.Stderr, "kid: Error, cannot generate ID(s) and inspect at the same time.\n")
 		flag.Usage()
 		os.Exit(1)
+	case len(args) > 0:
+		os.Exit(decodeIDs(args))
+	case countSet || isTerminal(os.Stdin):
+		os.Exit(generate(count))
 	}
 
+	// Bare kid on a non-terminal stdin decodes its tokens, reading to EOF like
+	// cat, so it waits on a pipe that is held open without being written. An
+	// empty stream (empty pipe or file, /dev/null) has nothing to decode, so
+	// kid generates.
+	data, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "kid: reading stdin: %v\n", err)
+		os.Exit(1)
+	}
+	vals := strings.Fields(string(data))
 	if len(vals) == 0 {
-		// no input to inspect: generate one or -c N ids
-		for c := 1; c <= count; c++ {
-			fmt.Fprintf(os.Stdout, "%s\n", kid.New())
-		}
-		return
+		os.Exit(generate(count))
 	}
-
 	os.Exit(decodeIDs(vals))
+}
+
+// generate writes n new IDs, one per line, through a buffer.
+func generate(n int) int {
+	w := bufio.NewWriter(os.Stdout)
+	for range n {
+		fmt.Fprintln(w, kid.New())
+	}
+	if err := w.Flush(); err != nil {
+		fmt.Fprintf(os.Stderr, "kid: writing output: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 // decodeIDs decodes and prints each value, returning 1 if any fails, so
