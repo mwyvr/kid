@@ -328,17 +328,26 @@ func TestSequence(t *testing.T) {
 	for range 1000000 {
 		check = append(check, New())
 	}
-	for _, id := range check {
-		if lastTS != id.Timestamp() {
-			lastTS = id.Timestamp()
-			lastSeq = id.Sequence()
-			continue
+	for i, id := range check {
+		ts, seq := id.Timestamp(), id.Sequence()
+		// ts must never decrease, and within one ts seq must increase
+		if i > 0 && (ts < lastTS || ts == lastTS && seq <= lastSeq) {
+			t.Errorf("ID %d ts:%d seq:%d does not follow ts:%d seq:%d", i, ts, seq, lastTS, lastSeq)
 		}
-		if id.Timestamp() == lastTS && id.Sequence() <= lastSeq {
-			t.Errorf("sequence not unique for next ID ts: %d seq: %d last: %d", id.Timestamp(), id.Sequence(), lastSeq)
-		} else {
-			lastSeq = id.Sequence()
-		}
+		lastTS, lastSeq = ts, seq
+	}
+
+	// The largest clock-derived sequence, from the last sub-millisecond
+	// fraction (999_999ns >> 8 = 3906), must survive the 12-bit field.
+	resetClock(t)
+	lastTime.Store(0)
+	edge := time.Date(2026, 7, 6, 12, 0, 0, 999_999, time.UTC)
+	timeNow = func() time.Time { return edge }
+	if id := New(); id.Timestamp() != edge.UnixMilli() || id.Sequence() != 3906 {
+		t.Errorf("New at 999_999ns: ts:%d seq:%d, want ts:%d seq:3906", id.Timestamp(), id.Sequence(), edge.UnixMilli())
+	}
+	if id, err := NewWithTime(edge); err != nil || id.Sequence() != 3906 {
+		t.Errorf("NewWithTime at 999_999ns: seq:%d, %v; want seq:3906", id.Sequence(), err)
 	}
 }
 
