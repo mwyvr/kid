@@ -81,27 +81,20 @@ func TestGenerateOnEmptyStdin(t *testing.T) {
 // a true terminal assertion would require a pty dependency, which we avoid.
 func TestGenerateOnDevNull(t *testing.T) {
 	bin := buildKid(t)
-	for _, tc := range []struct {
-		name string
-		args []string
-		want int
-	}{
-		{"bare", nil, 1},
-		{"-c 3", []string{"-c", "3"}, 3},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(bin, tc.args...)
-			cmd.Stdin = nil // os/exec: the process reads from os.DevNull
-			var stdout strings.Builder
-			cmd.Stdout = &stdout
-			if err := cmd.Run(); err != nil {
-				t.Fatalf("run %v: %v", tc.args, err)
-			}
-			if got := len(strings.Fields(stdout.String())); got != tc.want {
-				t.Errorf("generated %d IDs, want %d (out=%q)", got, tc.want, stdout.String())
-			}
-		})
+	check := func(t *testing.T, cmd *exec.Cmd, want int) {
+		t.Helper()
+		cmd.Stdin = nil // os/exec: the process reads from os.DevNull
+		var stdout strings.Builder
+		cmd.Stdout = &stdout
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		if got := len(strings.Fields(stdout.String())); got != want {
+			t.Errorf("generated %d IDs, want %d (out=%q)", got, want, stdout.String())
+		}
 	}
+	t.Run("bare", func(t *testing.T) { check(t, exec.Command(bin), 1) })
+	t.Run("-c 3", func(t *testing.T) { check(t, exec.Command(bin, "-c", "3"), 3) })
 }
 
 // TestDecode covers inspecting IDs from args and from piped data.
