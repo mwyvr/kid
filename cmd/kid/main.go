@@ -96,6 +96,7 @@ func generate(n int) int {
 // decodeIDs decodes and prints each value, returning 1 if any fails, so
 // pipelines can detect bad input.
 func decodeIDs(vals []string) int {
+	w := bufio.NewWriter(os.Stdout)
 	failed := false
 	for _, arg := range vals {
 		id, err := kid.Parse(arg)
@@ -105,8 +106,12 @@ func decodeIDs(vals []string) int {
 			continue
 		}
 
-		fmt.Printf("%s ts:%d seq:%4d rnd:%7d %s ID{%s}\n", arg,
+		fmt.Fprintf(w, "%s ts:%d seq:%4d rnd:%7d %s ID{%s}\n", arg,
 			id.Timestamp(), id.Sequence(), id.Random(), id.Time(), asHex(id.Bytes()))
+	}
+	if err := w.Flush(); err != nil {
+		fmt.Fprintf(os.Stderr, "kid: writing output: %v\n", err)
+		return 1
 	}
 	if failed {
 		return 1
