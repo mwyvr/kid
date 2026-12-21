@@ -758,19 +758,31 @@ func TestIDDriverScan(t *testing.T) {
 }
 
 func TestIDDriverScanError(t *testing.T) {
-	id := ID{}
+	sentinel := ID{0xde, 0xca, 0xfb, 0xad, 0xde, 0xca, 0xfb, 0xad, 0xde, 0xca}
 
-	if got, want := id.Scan(0), errors.New("kid: scanning unsupported type: int"); got.Error() != want.Error() {
-		t.Errorf("Scan() err=%v, want %v", got, want)
+	for _, tc := range []struct {
+		name    string
+		in      any
+		wantErr string
+	}{
+		{"int", 0, "kid: scanning unsupported type: int"},
+		{"float64", 0.0, "kid: scanning unsupported type: float64"},
+	} {
+		id := sentinel
+		if got := id.Scan(tc.in); got == nil || got.Error() != tc.wantErr {
+			t.Errorf("Scan(%s) err=%v, want %q", tc.name, got, tc.wantErr)
+		}
+		if id != Zero() {
+			t.Errorf("Scan(%s) left id=%v, want %v", tc.name, id, Zero())
+		}
 	}
-	if got, want := id.Scan(0.0), errors.New("kid: scanning unsupported type: float64"); got.Error() != want.Error() {
-		t.Errorf("Scan() err=%v, want %v", got, want)
-	}
+
+	id := sentinel
 	if got, want := id.Scan("0"), ErrInvalidID; got != want {
-		t.Errorf("Scan() err=%v, want %v", got, want)
+		t.Errorf("Scan(\"0\") err=%v, want %v", got, want)
 	}
 	if id != Zero() {
-		t.Errorf("Scan() id=%v, want %v", id, Zero())
+		t.Errorf("Scan(\"0\") left id=%v, want %v", id, Zero())
 	}
 }
 
