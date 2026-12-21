@@ -67,7 +67,8 @@ func main() {
 	// Bare kid on a non-terminal stdin decodes its tokens, reading to EOF like
 	// cat, so it waits on a pipe that is held open without being written. An
 	// empty stream (empty pipe or file, /dev/null) has nothing to decode, so
-	// kid generates.
+	// kid generates. A stdin that cannot be read at all is reported as an
+	// error, not treated as an empty stream.
 	data, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "kid: reading stdin: %v\n", err)
