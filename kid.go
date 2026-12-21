@@ -83,7 +83,7 @@ func New() ID {
 //
 // The sequence is derived from t's sub-millisecond component rather than via
 // the shared counter, so its output isn't ordered relative to [New]'s, and ts+seq uniqueness
-// against New isn't guaranteed; repeated calls with the same t also share a
+// against [New] isn't guaranteed; repeated calls with the same t also share a
 // sequence and so differ only in their 20 random bits. Use it where you control
 // generation for a key space: tests, backfills, replays.
 func NewWithTime(t time.Time) (id ID, err error) {
@@ -201,7 +201,7 @@ func encode(dst, id []byte) {
 }
 
 // FromBytes copies b into an ID. Only a length check is performed; if b is not
-// exactly rawLen bytes FromBytes returns the zero ID and ErrInvalidID.
+// exactly rawLen (10) bytes FromBytes returns the zero ID and ErrInvalidID.
 func FromBytes(b []byte) (ID, error) {
 	var id ID
 	if len(b) != rawLen {
@@ -345,7 +345,8 @@ func (id ID) MarshalJSON() ([]byte, error) {
 }
 
 // UnmarshalJSON accepts null (the zero value) or a quoted 16-character
-// kid encoding.
+// lowercase kid encoding. On error, id is set to the zero value and
+// ErrInvalidID is returned.
 //
 // A JSON null into a *ID nils the pointer before UnmarshalJSON is called;
 // the null case applies when decoding into an ID value.
@@ -392,7 +393,7 @@ func (id ID) Time() time.Time {
 // Sequence returns the sequence component of id.
 //
 // sequence is contained within the high seqBits (12) bits of the 4-byte
-// field trailing timestamp. For IDs from New this is 0-3906 under normal
+// field trailing timestamp. For IDs from [New] this is 0-3906 under normal
 // clock-derived generation; the increment path can reach 4095 whenever IDs are
 // issued faster than the clock advances (same-millisecond bursts or goroutine
 // contention), carrying overflow into the timestamp (see [ID.Timestamp]).
