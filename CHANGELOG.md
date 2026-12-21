@@ -2,18 +2,51 @@
 
 kid's public API is frozen and the 80-bit ID layout is fixed.
 
-## Unreleased
+## v2.1.5 (2026-12-21)
 
-Docs and tests only; no library or CLI change.
+### Changed
+
+- `cmd/kid`: `-c` always generates and never reads stdin, so `kid -c N` no
+  longer blocks on a held-open stdin. `echo <id> | kid -c 2` now generates
+  instead of erroring.
+- `cmd/kid`: `-c` with ID arguments is a conflict for any count; `kid -c 1 <id>`
+  previously decoded silently.
+- `cmd/kid`: buffered output for generate and decode (with stdout flush error
+  checking); `kid -c 1000000` ~10x faster.
+
+### Fixed
+
+- `Scan`: a typed-nil `[]byte` (SQL NULL from some drivers, passed through
+  unchanged by `database/sql`) now yields the zero `ID` instead of
+  `ErrInvalidID`.
+- `NewWithTime`: range check uses time comparisons; `UnixMilli` wraps past
+  ±292 million years and such times were accepted with a bogus timestamp.
 
 ### Tests
 
-- `interfaces_test.go`: compile-time assertions for the interfaces the package
-  doc claims `ID` implements.
-- `TestSequence`: the "sequence not unique" message reported `lastTS` where the
-  failing comparison used `lastSeq`; now reports `lastSeq`.
-- `FuzzFromBytes`: assert a zero `ID` on error, matching `FuzzParse` and
-  `FuzzUnmarshalJSON`.
+- `TestIDDriverScanNilBytes`, `TestNewWithTimeOutOfRange` extremes: cover the
+  fixes above.
+- `FuzzUnmarshalJSON`: pre-filled receiver so the reset-to-zero checks can
+  fail; independent accept predicate; assert the zero `ID` marshals to `null`.
+- `TestSequence`: catch a decreasing timestamp; cover the 3906 sequence
+  boundary.
+- `TestParseInvalid`, `TestIDUnmarshalJSON_Error`: invalid-character inputs
+  were the wrong length and were rejected for length; now 16 characters.
+- `TestInvalid`: failure message prints the returned `ID`, not the expected one.
+- `TestNewRandomVaries`, `TestNewWithTimeRandomVaries`: de-flake; full
+  uniqueness across 20 draws failed ~0.018% of runs on a working RNG. Now
+  require more than half distinct, which still fails a stuck RNG.
+- `cmd/kid`: `-c` with a held-open stdin returns promptly; `-c 1 <id>`
+  conflict; `kid -c N | kid` round trip.
+- Test hardening: compile-time interface assertions (`interfaces_test.go`);
+  `FuzzFromBytes` asserts a zero `ID` on error (matching `FuzzParse`/
+  `FuzzUnmarshalJSON`); and `TestSequence`'s "not unique" message reports
+  `lastSeq`, not `lastTS`.
+- `resetClock`: zero `lastTime` so stubbed-clock tests start from a clean
+  baseline; assert seed timestamp in `TestGetTSSequenceBorrow`.
+- `TestIDDriverScanError`: pre-fill a non-zero sentinel `ID` and nil-guard
+  errors so reset-to-zero on unsupported types is exercised.
+- `cmd/kid`: add bare-`kid` `/dev/null` subtest in `TestGenerateOnDevNull`.
 
 ### Docs
 
@@ -21,6 +54,14 @@ Docs and tests only; no library or CLI change.
   `RunParallel`/`pb.Next`, and its `go.mod` never mentions `B.Loop`.
 - `Scan`: the doc comment claimed the binary form can only be read through
   `Scan`; `FromBytes` and `UnmarshalBinary` also read it.
+- `kid.go`: fix unresolved godoc links.
+- `cmd/kid`: usage text describes when kid generates and that `-c` never reads
+  stdin; comment notes unreadable stdin errors rather than generating.
+- `kid.go`: document `rawLen (10)` on `FromBytes`, lowercase and
+  reset-to-zero/`ErrInvalidID` on `UnmarshalJSON`, and link remaining bare
+  `New` references.
+- `go.mod`: note `encoding.TextAppender`/`BinaryAppender` alongside
+  `testing.B.Loop` for the Go 1.24 floor.
 
 ## v2.1.4 (2026-12-13)
 
