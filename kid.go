@@ -87,10 +87,12 @@ func New() ID {
 // sequence and so differ only in their 20 random bits. Use it where you control
 // generation for a key space: tests, backfills, replays.
 func NewWithTime(t time.Time) (id ID, err error) {
-	milli := t.UnixMilli()
-	if milli < 0 || milli >= 1<<48 {
+	// Compare times, not t.UnixMilli(): UnixMilli overflows past about
+	// ±292 million years and can wrap back into the valid range.
+	if t.Before(time.UnixMilli(0)) || !t.Before(time.UnixMilli(1<<48)) {
 		return ID{}, ErrTimestampOutOfRange
 	}
+	milli := t.UnixMilli()
 	// Nanosecond stays well-defined where UnixNano would overflow.
 	sub := int64(t.Nanosecond()) % nanoPerMilli
 	return buildID(uint64(milli), uint64(sub>>8)), nil

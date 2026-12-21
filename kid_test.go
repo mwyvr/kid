@@ -160,6 +160,11 @@ func TestNewWithTimeOutOfRange(t *testing.T) {
 	for name, tm := range map[string]time.Time{
 		"before epoch": time.Unix(0, 0).Add(-time.Millisecond),
 		"past field":   time.UnixMilli(1 << 48),
+		// UnixMilli wraps to 384 and 616 for these, inside the 48-bit field;
+		// the range check must not rely on it.
+		"wraps forward":  time.Unix(18446744073709552, 0),
+		"wraps backward": time.Unix(-18446744073709551, 0),
+		"half ms before": time.Unix(0, 0).Add(-time.Millisecond / 2),
 	} {
 		id, err := NewWithTime(tm)
 		if !errors.Is(err, ErrTimestampOutOfRange) || id != Zero() {
@@ -169,6 +174,13 @@ func TestNewWithTimeOutOfRange(t *testing.T) {
 	// The largest representable millisecond is accepted.
 	if _, err := NewWithTime(time.UnixMilli(1<<48 - 1)); err != nil {
 		t.Errorf("max milli: %v", err)
+	}
+	// So are the epoch and the last nanosecond of the field.
+	if id, err := NewWithTime(time.Unix(0, 0)); err != nil || id.Timestamp() != 0 {
+		t.Errorf("epoch: %v, %v", id, err)
+	}
+	if id, err := NewWithTime(time.UnixMilli(1 << 48).Add(-1)); err != nil || id.Timestamp() != 1<<48-1 {
+		t.Errorf("last ns of field: %v ts=%d, %v", id, id.Timestamp(), err)
 	}
 }
 
