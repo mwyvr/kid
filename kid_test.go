@@ -340,7 +340,6 @@ func TestSequence(t *testing.T) {
 	// The largest clock-derived sequence, from the last sub-millisecond
 	// fraction (999_999ns >> 8 = 3906), must survive the 12-bit field.
 	resetClock(t)
-	lastTime.Store(0)
 	edge := time.Date(2026, 7, 6, 12, 0, 0, 999_999, time.UTC)
 	timeNow = func() time.Time { return edge }
 	if id := New(); id.Timestamp() != edge.UnixMilli() || id.Sequence() != 3906 {
@@ -968,13 +967,14 @@ func BenchmarkUnmarshalJSON(b *testing.B) {
 	benchResultID = r
 }
 
-// resetClock saves and restores the getTS globals so clock-manipulating
-// tests leave the package in its original state. Tests using this must not
-// run in parallel.
+// resetClock saves, zeroes lastTime, and restores the getTS globals so
+// clock-manipulating tests start from a clean baseline and leave the package
+// in its original state. Tests using this must not run in parallel.
 func resetClock(t *testing.T) {
 	t.Helper()
 	savedNow := timeNow
 	savedLast := lastTime.Load()
+	lastTime.Store(0)
 	t.Cleanup(func() {
 		timeNow = savedNow
 		lastTime.Store(savedLast)
@@ -985,7 +985,6 @@ func resetClock(t *testing.T) {
 // clock steps backwards (e.g. NTP correction): ts+seq must still increase.
 func TestGetTSClockRegression(t *testing.T) {
 	resetClock(t)
-	lastTime.Store(0)
 
 	base := time.Date(2026, 7, 6, 12, 0, 0, 500_000, time.UTC)
 	timeNow = func() time.Time { return base }
@@ -1011,6 +1010,9 @@ func TestGetTSSequenceBorrow(t *testing.T) {
 	timeNow = func() time.Time { return fixed }
 
 	milli0, _ := getTS()
+	if want := uint64(fixed.UnixMilli()); milli0 != want {
+		t.Fatalf("seed getTS(): got %d want %d", milli0, want)
+	}
 	// force the sequence to its 12-bit maximum for the current millisecond
 	lastTime.Store(milli0<<12 | 0xfff)
 
@@ -1067,7 +1069,6 @@ func TestGetTSPastUnixNanoRange(t *testing.T) {
 // parallel: it stubs the package-level clock (see resetClock).
 func TestGetTSPreEpochClock(t *testing.T) {
 	resetClock(t)
-	lastTime.Store(0)
 
 	past := time.Date(1960, 1, 1, 0, 0, 0, 500_000, time.UTC)
 	timeNow = func() time.Time { return past }
